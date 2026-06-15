@@ -1,0 +1,127 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum ComplaintStatus {
+  Open
+  In_Progress
+  Completed
+}
+
+enum ComplaintPriority {
+  Low
+  Medium
+  High
+}
+
+model User {
+  id        Int      @id @default(autoincrement())
+  fullName  String   @map("full_name") @db.VarChar(150)
+  email     String   @unique @db.VarChar(255)
+  password  String   @db.VarChar(255)
+  phone     String?  @db.VarChar(30)
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("users")
+}
+
+model Agent {
+  id        Int      @id @default(autoincrement())
+  agentCode String   @unique @map("agent_code") @db.VarChar(50)
+  fullName  String   @map("full_name") @db.VarChar(150)
+  email     String   @unique @db.VarChar(255)
+  password  String   @db.VarChar(255)
+  isActive  Boolean  @default(true) @map("is_active")
+  isAdmin   Boolean  @default(false) @map("is_admin")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  complaints     Complaint[]       @relation("InProgressAgent")
+  replies        ComplaintReply[]
+  statusChanges  StatusChangeLog[]
+
+  @@map("agents")
+}
+
+model Complaint {
+  id                 Int               @id @default(autoincrement())
+  title              String            @db.VarChar(255)
+  description        String
+  location           String?           @db.VarChar(500)
+  involvedPersons    String?           @map("involved_persons")
+  incidentDate       DateTime?         @map("incident_date")
+  fullName           String            @map("full_name") @db.VarChar(150)
+  email              String            @db.VarChar(255)
+  phone              String?           @db.VarChar(30)
+  rating             Int?
+  status             ComplaintStatus   @default(Open)
+  priority           ComplaintPriority @default(Low)
+  resolutionFeedback String?           @map("resolution_feedback")
+  autoReplySent      Boolean           @default(false) @map("auto_reply_sent")
+  inProgressAgentId  Int?              @map("in_progress_agent_id")
+  submittedAt        DateTime          @default(now()) @map("submitted_at")
+  updatedAt          DateTime          @updatedAt @map("updated_at")
+  deletedAt          DateTime?         @map("deleted_at")
+
+  inProgressAgent Agent?            @relation("InProgressAgent", fields: [inProgressAgentId], references: [id])
+  replies         ComplaintReply[]
+  statusLog       StatusChangeLog[]
+  media           ComplaintMedia[]
+
+  @@index([email])
+  @@index([status, submittedAt])
+  @@index([deletedAt, submittedAt])
+  @@index([deletedAt, email])
+  @@map("complaints")
+}
+
+model ComplaintReply {
+  id          Int      @id @default(autoincrement())
+  complaintId Int      @map("complaint_id")
+  agentId     Int?     @map("agent_id")
+  isAuto      Boolean  @default(false) @map("is_auto")
+  message     String
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  complaint Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  agent     Agent?    @relation(fields: [agentId], references: [id], onDelete: SetNull)
+
+  @@index([complaintId])
+  @@map("complaint_replies")
+}
+
+model ComplaintMedia {
+  id           Int      @id @default(autoincrement())
+  complaintId  Int      @map("complaint_id")
+  filename     String   @db.VarChar(255)
+  originalName String   @map("original_name") @db.VarChar(255)
+  mimeType     String   @map("mime_type") @db.VarChar(100)
+  size         Int
+  createdAt    DateTime @default(now()) @map("created_at")
+
+  complaint Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+
+  @@index([complaintId])
+  @@map("complaint_media")
+}
+
+model StatusChangeLog {
+  id          Int              @id @default(autoincrement())
+  complaintId Int              @map("complaint_id")
+  agentId     Int?             @map("agent_id")
+  fromStatus  ComplaintStatus? @map("from_status")
+  toStatus    ComplaintStatus  @map("to_status")
+  changedAt   DateTime         @default(now()) @map("changed_at")
+
+  complaint Complaint @relation(fields: [complaintId], references: [id], onDelete: Cascade)
+  agent     Agent?    @relation(fields: [agentId], references: [id], onDelete: SetNull)
+
+  @@index([complaintId])
+  @@map("status_change_log")
+}

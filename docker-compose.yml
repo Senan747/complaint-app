@@ -1,0 +1,52 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: complaint_db
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+  api:
+    build: ./complaint-backend
+    restart: unless-stopped
+    ports:
+      - "5001:5000"
+    env_file:
+      - ./complaint-backend/.env
+    environment:
+      DATABASE_URL: postgresql://postgres:postgres@db:5432/complaint_db
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./complaint-backend/src:/app/src
+      - uploads_data:/app/uploads
+    command: sh -c "npx prisma db push && node src/config/seed.js && npx nodemon src/server.js"
+
+  frontend:
+    build: ./complaint-front
+    restart: unless-stopped
+    ports:
+      - "5173:5173"
+    volumes:
+      - ./complaint-front/src:/app/src
+      - ./complaint-front/public:/app/public
+      - ./complaint-front/index.html:/app/index.html
+      - ./complaint-front/vite.config.js:/app/vite.config.js
+    command: npx vite --host
+    depends_on:
+      - api
+
+volumes:
+  postgres_data:
+  uploads_data:
